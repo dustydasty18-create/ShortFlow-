@@ -1,0 +1,6 @@
+{
+  "name": "ShortFlow AI",
+  "description": "Offline-first short-form viral video studio for TikTok, Reels, and Shorts with structured Gemini AI scripts, hooks, storyboards, audits, and post-mortem coaching.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
