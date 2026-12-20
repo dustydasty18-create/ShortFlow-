@@ -80,12 +80,28 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
           ls -lh debug.keystore
+          echo "Checking Google Services config..."
+          ls -la app/ || true
+          if [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
+            echo "GOOGLE_SERVICES_JSON secret: PRESENT (length ${#GOOGLE_SERVICES_JSON})"
+          else
+            echo "GOOGLE_SERVICES_JSON secret: EMPTY or NOT SET"
+          fi
+          if [ ! -f app/google-services.json ]; then
+            for CANDIDATE in "app/google-services (1).json" "google-services.json" "google-services (1).json"; do
+              if [ -f "$CANDIDATE" ]; then
+                echo "Found $CANDIDATE — copying to app/google-services.json"
+                cp "$CANDIDATE" app/google-services.json
+                break
+              fi
+            done
+          fi
           if [ ! -f app/google-services.json ] && [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
             echo "Restoring app/google-services.json from GitHub secret..."
             printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
           fi
           if [ ! -f app/google-services.json ]; then
-            echo "::error::app/google-services.json is missing! Add it to app/google-services.json in the repo or set the GOOGLE_SERVICES_JSON GitHub secret, then re-run."
+            echo "::error::app/google-services.json is missing! In GitHub: Settings -> Secrets and variables -> Actions -> Secrets tab -> New repository secret named GOOGLE_SERVICES_JSON (exact spelling), OR upload google-services.json inside app/."
             exit 1
           elif ! grep -q "com.aistudio.shortflowai.vkrxqz" app/google-services.json; then
             echo "::error::app/google-services.json does not contain package com.aistudio.shortflowai.vkrxqz!"
