@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag name (e.g. v1.0.0). Leave empty for automatic latest tag.'
+        description: 'Release tag name (e.g. v1.0.0). Leave empty for automatic tag.'
         required: false
         default: ''
 
@@ -28,7 +28,7 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Accept Android SDK licenses & install tools
+      - name: Prepare Android SDK & licenses
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
@@ -36,16 +36,19 @@ jobs:
           mkdir -p "$SDK_ROOT/licenses"
           printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\nd56f5187479451eabf01fb78af6dfcb131a6481e\n8933bad161af4178b1185d1a37fbf41ea5269c55" > "$SDK_ROOT/licenses/android-sdk-license"
           printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n504667f4c0de7af1a06de9f4b6177f68e136eb5e" > "$SDK_ROOT/licenses/android-sdk-preview-license"
+          printf "\n859f317696f67ef3d7f30a50a5560e7834b43903" > "$SDK_ROOT/licenses/android-sdk-arm-dbt-license"
           if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
             SDKMGR="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           else
             SDKMGR="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)"
           fi
+          echo "Using sdkmanager: ${SDKMGR:-none}"
           if [ -n "$SDKMGR" ]; then
             yes | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
-            "$SDKMGR" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-37" >/dev/null 2>&1 || \
-              "$SDKMGR" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-37.0" >/dev/null 2>&1 || true
+            "$SDKMGR" --sdk_root="$SDK_ROOT" "platform-tools" "build-tools;36.0.0" || true
+            "$SDKMGR" --sdk_root="$SDK_ROOT" "platforms;android-37.0" || "$SDKMGR" --sdk_root="$SDK_ROOT" "platforms;android-37" || true
           fi
+          ls -la "$SDK_ROOT/platforms" || true
 
       - name: Make gradlew executable
         run: chmod +x ./gradlew
@@ -58,6 +61,8 @@ jobs:
           if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
             base64 -d debug.keystore.base64 > debug.keystore
           fi
+          ls -la debug.keystore || echo "WARNING: debug.keystore missing"
+          ls -la app/google-services.json || echo "WARNING: app/google-services.json missing"
 
       - name: Determine build mode & keystore
         id: mode
@@ -82,14 +87,30 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew :app:assembleRelease --stacktrace
+          set -o pipefail
+          ./gradlew :app:assembleRelease --no-daemon --no-configuration-cache -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" 2>&1 | tee gradle-build.log
           cp app/build/outputs/apk/release/app-release.apk "${{ steps.mode.outputs.apk_name }}"
 
       - name: Build Installable Debug APK
         if: steps.mode.outputs.is_release == 'false'
         run: |
-          ./gradlew :app:assembleDebug --stacktrace
+          set -o pipefail
+          ./gradlew :app:assembleDebug --no-daemon --no-configuration-cache -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" 2>&1 | tee gradle-build.log
           cp app/build/outputs/apk/debug/app-debug.apk "${{ steps.mode.outputs.apk_name }}"
+
+      - name: Show concise error summary on failure
+        if: failure()
+        run: |
+          echo "=== CONCISE FAILURE SUMMARY ==="
+          grep -n -C 8 -E "FAILURE:|What went wrong:|FAILED|Execution failed|Could not|error:" gradle-build.log | tail -n 80 || tail -n 60 gradle-build.log || true
+
+      - name: Upload Gradle log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-build-log
+          path: gradle-build.log
+          if-no-files-found: ignore
 
       - name: Clean up temporary release keystore
         if: always()
