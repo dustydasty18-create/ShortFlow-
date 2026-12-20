@@ -109,11 +109,25 @@ fun SettingsScreen(
         // Built-in AI Model Settings Panel
         item {
             StudioCard(containerColor = CarbonElevated, borderColor = ElectricViolet.copy(alpha = 0.5f)) {
+                val firebaseReady = remember {
+                    com.google.firebase.FirebaseApp.getApps(context).isNotEmpty()
+                }
+                val hasGoogleAppId = remember {
+                    context.resources.getIdentifier("google_app_id", "string", context.packageName) != 0
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Outlined.VerifiedUser, null, tint = AcidLime, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Outlined.VerifiedUser, null, tint = if (firebaseReady) AcidLime else MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
                     Column {
-                        Text("GEMINI AI ENGINE", style = MaterialTheme.typography.labelSmall, color = AcidLime)
-                        Text("Built-in via Firebase AI Logic · No API key required", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("GEMINI AI ENGINE · v${com.example.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelSmall, color = AcidLime)
+                        Text(
+                            text = when {
+                                firebaseReady -> "Firebase AI Logic connected · No API key required"
+                                hasGoogleAppId -> "Config found, FirebaseApp not initialized yet"
+                                else -> "Missing google-services.json in this APK build"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (firebaseReady) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                        )
                     }
                 }
                 Spacer(Modifier.height(10.dp))

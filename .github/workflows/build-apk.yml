@@ -59,6 +59,7 @@ jobs:
       - name: Restore or generate debug keystore
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
             echo "Decoding debug.keystore from debug.keystore.base64..."
@@ -79,7 +80,20 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
           ls -lh debug.keystore
-          ls -lh app/google-services.json || echo "WARNING: app/google-services.json missing"
+          if [ ! -f app/google-services.json ] && [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
+            echo "Restoring app/google-services.json from GitHub secret..."
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          fi
+          if [ ! -f app/google-services.json ]; then
+            echo "::error::app/google-services.json is missing! Add it to app/google-services.json in the repo or set the GOOGLE_SERVICES_JSON GitHub secret, then re-run."
+            exit 1
+          elif ! grep -q "com.aistudio.shortflowai.vkrxqz" app/google-services.json; then
+            echo "::error::app/google-services.json does not contain package com.aistudio.shortflowai.vkrxqz!"
+            exit 1
+          else
+            ls -lh app/google-services.json
+            echo "Verified app/google-services.json contains com.aistudio.shortflowai.vkrxqz"
+          fi
 
       - name: Determine build mode & keystore
         id: mode
